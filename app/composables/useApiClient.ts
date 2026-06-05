@@ -12,6 +12,7 @@ import type {
   Resobjects,
   Results,
   Sandoctors,
+  SecurityEvent,
   Statuses,
   Targets,
   Tests,
@@ -61,6 +62,7 @@ export function useApiClient() {
     targets: new CrudClient<Targets>('/targets', apiFetch),
     poks: new CrudClient<Poks>('/poks', apiFetch),
     results: new CrudClient<Results>('/results', apiFetch),
-    tests: new CrudClient<Tests>('/tests', apiFetch)
+    tests: new CrudClient<Tests>('/tests', apiFetch),
+    securityEvents: new CrudClient<SecurityEvent>('/security-events', apiFetch)
   }
 }

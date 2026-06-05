@@ -1,76 +1,207 @@
 <script setup lang="ts">
-import type { Period, Range, Stat } from '~/types'
+import { endOfDay, startOfDay } from 'date-fns'
+import type { ApiListResponse } from '~/types/api'
+import type { Naprs, Obrs, Period, Protocols, Range, Results, Users } from '~/types'
 
 const props = defineProps<{
   period: Period
   range: Range
 }>()
 
-function formatCurrency(value: number): string {
-  return value.toLocaleString('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0
-  })
+type HomeStatCard = {
+  title: string
+  icon: string
+  to: string
+  value: number
+  previous: number
+  total: number
+  change: number
 }
 
-const baseStats = [{
-  title: 'Customers',
-  icon: 'i-lucide-users',
-  minValue: 400,
-  maxValue: 1000,
-  minVariation: -15,
-  maxVariation: 25
-}, {
-  title: 'Conversions',
-  icon: 'i-lucide-chart-pie',
-  minValue: 1000,
-  maxValue: 2000,
-  minVariation: -10,
-  maxVariation: 20
-}, {
-  title: 'Revenue',
-  icon: 'i-lucide-circle-dollar-sign',
-  minValue: 200000,
-  maxValue: 500000,
-  minVariation: -20,
-  maxVariation: 30,
-  formatter: formatCurrency
-}, {
-  title: 'Orders',
-  icon: 'i-lucide-shopping-cart',
-  minValue: 100,
-  maxValue: 300,
-  minVariation: -5,
-  maxVariation: 15
-}]
+type HomeStatsSource = {
+  naprs: Naprs[]
+  obrs: Obrs[]
+  protocols: Protocols[]
+  results: Results[]
+  users: Users[]
+}
 
-const { data: stats } = await useAsyncData<Stat[]>('stats', async () => {
-  return baseStats.map((stat) => {
-    const value = randomInt(stat.minValue, stat.maxValue)
-    const variation = randomInt(stat.minVariation, stat.maxVariation)
+const api = useApiClient()
+const { user } = useAuth()
+const { parseRuDateTime } = useRuDateTimeParser()
+const { parseApiDate } = useApiDateParser()
+
+const isAdmin = computed(() => user.value?.role?.name === 'администратор')
+
+const fullListParams = {
+  per_page: 5000
+}
+
+async function getListData<T>(loader: Promise<ApiListResponse<T>>): Promise<T[]> {
+  try {
+    const response = await loader
+    return response.data ?? []
+  } catch {
+    return []
+  }
+}
+
+const { data: source } = await useAsyncData<HomeStatsSource>(
+  'home-stats-source',
+  async () => {
+    const [naprs, obrs, protocols, results, users] = await Promise.all([
+      getListData(api.naprs.getAll(fullListParams)),
+      getListData(api.obrs.getAll(fullListParams)),
+      getListData(api.protocols.getAll()),
+      getListData(api.results.getAll(fullListParams)),
+      isAdmin.value ? getListData(api.users.getAll()) : Promise.resolve<Users[]>([])
+    ])
 
     return {
-      title: stat.title,
-      icon: stat.icon,
-      value: stat.formatter ? stat.formatter(value) : value,
-      variation
+      naprs,
+      obrs,
+      protocols,
+      results,
+      users
     }
-  })
-}, {
-  watch: [() => props.period, () => props.range],
-  default: () => []
+  },
+  {
+    watch: [isAdmin],
+    default: () => ({
+      naprs: [],
+      obrs: [],
+      protocols: [],
+      results: [],
+      users: []
+    })
+  }
+)
+
+const normalizedRange = computed<Range>(() => ({
+  start: startOfDay(props.range.start),
+  end: endOfDay(props.range.end)
+}))
+
+const previousRange = computed<Range>(() => {
+  const durationMs = normalizedRange.value.end.getTime() - normalizedRange.value.start.getTime() + 1
+
+  return {
+    start: new Date(normalizedRange.value.start.getTime() - durationMs),
+    end: new Date(normalizedRange.value.start.getTime() - 1)
+  }
 })
+
+const formatNumber = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format
+
+function isDateInRange(date: Date | null, range: Range): boolean {
+  return Boolean(date && date >= range.start && date <= range.end)
+}
+
+function countItemsByRange<T>(items: T[], getDate: (item: T) => Date | null, range: Range): number {
+  return items.reduce((total, item) => total + (isDateInRange(getDate(item), range) ? 1 : 0), 0)
+}
+
+function createStat<T>(
+  config: {
+    title: string
+    icon: string
+    to: string
+    items: T[]
+    getDate: (item: T) => Date | null
+  }
+): HomeStatCard {
+  const current = countItemsByRange(config.items, config.getDate, normalizedRange.value)
+  const previous = countItemsByRange(config.items, config.getDate, previousRange.value)
+
+  return {
+    title: config.title,
+    icon: config.icon,
+    to: config.to,
+    value: current,
+    previous,
+    total: config.items.length,
+    change: current - previous
+  }
+}
+
+const stats = computed<HomeStatCard[]>(() => {
+  const cards: HomeStatCard[] = []
+
+  if (isAdmin.value) {
+    cards.push(createStat({
+      title: 'Пользователи',
+      icon: 'i-lucide-users-round',
+      to: '/users',
+      items: source.value.users,
+      getDate: (item) => parseApiDate(item.created_at)
+    }))
+  }
+
+  cards.push(
+    createStat({
+      title: 'Направления',
+      icon: 'i-lucide-compass',
+      to: '/naprs',
+      items: source.value.naprs,
+      getDate: (item) => parseRuDateTime(item.time_in)
+    }),
+    createStat({
+      title: 'Образцы',
+      icon: 'i-lucide-box',
+      to: '/obrs',
+      items: source.value.obrs,
+      getDate: (item) => parseRuDateTime(item.time_in)
+    }),
+    createStat({
+      title: 'Протоколы',
+      icon: 'i-lucide-file-text',
+      to: '/protocols',
+      items: source.value.protocols,
+      getDate: (item) => parseRuDateTime(item.created)
+    }),
+    createStat({
+      title: 'Результаты',
+      icon: 'i-lucide-activity',
+      to: '/results',
+      items: source.value.results,
+      getDate: (item) => parseRuDateTime(item.time_in)
+    })
+  )
+
+  return cards
+})
+
+const gridClass = computed(() => stats.value.length === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4')
+
+function formatChange(value: number): string {
+  if (value > 0) {
+    return `+${formatNumber(value)}`
+  }
+
+  return formatNumber(value)
+}
+
+function getChangeColor(value: number): 'success' | 'error' | 'neutral' {
+  if (value > 0) {
+    return 'success'
+  }
+
+  if (value < 0) {
+    return 'error'
+  }
+
+  return 'neutral'
+}
 </script>
 
 <template>
-  <UPageGrid class="lg:grid-cols-4 gap-4 sm:gap-6 lg:gap-px">
+  <UPageGrid :class="[gridClass, 'gap-4 sm:gap-6 lg:gap-px']">
     <UPageCard
-      v-for="(stat, index) in stats"
-      :key="index"
+      v-for="stat in stats"
+      :key="stat.title"
       :icon="stat.icon"
       :title="stat.title"
-      to="/customers"
+      :to="stat.to"
       variant="subtle"
       :ui="{
         container: 'gap-y-1.5',
@@ -82,17 +213,25 @@ const { data: stats } = await useAsyncData<Stat[]>('stats', async () => {
     >
       <div class="flex items-center gap-2">
         <span class="text-2xl font-semibold text-highlighted">
-          {{ stat.value }}
+          {{ formatNumber(stat.value) }}
         </span>
 
         <UBadge
-          :color="stat.variation > 0 ? 'success' : 'error'"
+          :color="getChangeColor(stat.change)"
           variant="subtle"
           class="text-xs"
         >
-          {{ stat.variation > 0 ? '+' : '' }}{{ stat.variation }}%
+          {{ formatChange(stat.change) }}
         </UBadge>
       </div>
+
+      <p class="text-xs text-muted">
+        За выбранный период
+      </p>
+
+      <p class="text-xs text-muted">
+        Предыдущий: {{ formatNumber(stat.previous) }} · Всего: {{ formatNumber(stat.total) }}
+      </p>
     </UPageCard>
   </UPageGrid>
 </template>

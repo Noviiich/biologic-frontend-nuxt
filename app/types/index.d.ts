@@ -297,3 +297,20 @@ export interface Users {
   auth_key?: string | null
   email?: string | null
 }
+
+export interface SecurityEvent {
+  id: number
+  user_id?: number | null
+  username?: string | null
+  user_role?: string | null
+  event: string
+  entity?: string | null
+  entity_id?: string | null
+  method: string
+  route: string
+  status_code?: number | null
+  ip_address?: string | null
+  user_agent?: string | null
+  details?: Record<string, unknown> | null
+  created_at: string
+}

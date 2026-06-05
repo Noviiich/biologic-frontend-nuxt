@@ -23,6 +23,14 @@ export const useAuth = () => {
   })
 
   const logout = async () => {
+    if (token.value) {
+      try {
+        await useApiClient().auth.logout()
+      } catch {
+        // Даже если backend недоступен, локальную сессию нужно закрыть.
+      }
+    }
+
     token.value = null
     user.value = null
 

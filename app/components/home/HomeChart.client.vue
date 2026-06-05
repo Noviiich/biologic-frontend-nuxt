@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { eachDayOfInterval, eachWeekOfInterval, eachMonthOfInterval, format } from 'date-fns'
+import { eachDayOfInterval, eachMonthOfInterval, eachWeekOfInterval, endOfDay, format, isWithinInterval, startOfDay, startOfMonth, startOfWeek } from 'date-fns'
 import { VisXYContainer, VisLine, VisAxis, VisArea, VisCrosshair, VisTooltip } from '@unovis/vue'
-import type { Period, Range } from '~/types'
+import type { Obrs, Period, Range, Users } from '~/types'
 
-const cardRef = useTemplateRef<HTMLElement | null>('cardRef')
+const chartWrapperRef = useTemplateRef<HTMLElement | null>('chartWrapperRef')
+const { parseApiDate } = useApiDateParser()
+const { parseRuDateTime } = useRuDateTimeParser()
 
 const props = defineProps<{
+  mode: 'users' | 'obrs'
   period: Period
   range: Range
+  sourceItems: Array<Users | Obrs>
 }>()
 
 type DataRecord = {
@@ -15,35 +19,97 @@ type DataRecord = {
   amount: number
 }
 
-const { width } = useElementSize(cardRef)
+const { width } = useElementSize(chartWrapperRef)
 
-const data = ref<DataRecord[]>([])
+const chartWidth = computed(() => width.value > 0 ? width.value : 800)
 
-watch([() => props.period, () => props.range], () => {
-  const dates = ({
-    daily: eachDayOfInterval,
-    weekly: eachWeekOfInterval,
-    monthly: eachMonthOfInterval
-  } as Record<Period, typeof eachDayOfInterval>)[props.period](props.range)
+const normalizePeriodDate = (date: Date): Date => {
+  return ({
+    daily: startOfDay(date),
+    weekly: startOfWeek(date, { weekStartsOn: 1 }),
+    monthly: startOfMonth(date)
+  })[props.period]
+}
 
-  const min = 1000
-  const max = 10000
+const getDatesByPeriod = (range: Range): Date[] => {
+  if (props.period === 'daily') {
+    return eachDayOfInterval(range)
+  }
 
-  data.value = dates.map(date => ({ date, amount: Math.floor(Math.random() * (max - min + 1)) + min }))
-}, { immediate: true })
+  if (props.period === 'weekly') {
+    return eachWeekOfInterval(range, { weekStartsOn: 1 })
+  }
+
+  return eachMonthOfInterval(range)
+}
+
+const normalizedRange = computed<Range>(() => ({
+  start: startOfDay(props.range.start),
+  end: endOfDay(props.range.end)
+}))
+
+const parseItemDate = (item: Users | Obrs): Date | null => {
+  if (props.mode === 'users') {
+    const rawDate = (item as Users).created_at
+
+    if (!rawDate) {
+      return null
+    }
+
+    return parseApiDate(rawDate)
+  }
+
+  return parseRuDateTime((item as Obrs).time_in)
+}
+
+const data = computed<DataRecord[]>(() => {
+  const dates = getDatesByPeriod(normalizedRange.value)
+  const buckets = new Map<number, number>(
+    dates.map(date => [normalizePeriodDate(date).getTime(), 0])
+  )
+
+  for (const item of props.sourceItems) {
+    const itemDate = parseItemDate(item)
+
+    if (!itemDate || !isWithinInterval(itemDate, normalizedRange.value)) {
+      continue
+    }
+
+    const bucketKey = normalizePeriodDate(itemDate).getTime()
+    buckets.set(bucketKey, (buckets.get(bucketKey) ?? 0) + 1)
+  }
+
+  return dates.map(date => {
+    const normalizedDate = normalizePeriodDate(date)
+
+    return {
+      date: normalizedDate,
+      amount: buckets.get(normalizedDate.getTime()) ?? 0
+    }
+  })
+})
+
+const parsedItemsCount = computed(() => props.sourceItems.filter(item => Boolean(parseItemDate(item))).length)
+const inRangeItemsCount = computed(() => props.sourceItems.filter((item) => {
+  const itemDate = parseItemDate(item)
+  return itemDate ? isWithinInterval(itemDate, normalizedRange.value) : false
+}).length)
 
 const x = (_: DataRecord, i: number) => i
 const y = (d: DataRecord) => d.amount
 
 const total = computed(() => data.value.reduce((acc: number, { amount }) => acc + amount, 0))
+const hasData = computed(() => data.value.some(({ amount }) => amount > 0))
 
-const formatNumber = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format
+const chartTitle = computed(() => props.mode === 'users' ? 'Созданные пользователи' : 'Добавленные образцы')
+
+const formatNumber = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format
 
 const formatDate = (date: Date): string => {
   return ({
     daily: format(date, 'd MMM'),
     weekly: format(date, 'd MMM'),
-    monthly: format(date, 'MMM yyy')
+    monthly: format(date, 'MMM yyyy')
   })[props.period]
 }
 
@@ -59,11 +125,11 @@ const template = (d: DataRecord) => `${formatDate(d.date)}: ${formatNumber(d.amo
 </script>
 
 <template>
-  <UCard ref="cardRef" :ui="{ root: 'overflow-visible', body: 'px-0! pt-0! pb-3!' }">
+  <UCard :ui="{ root: 'overflow-visible', body: 'px-0! pt-0! pb-3!' }">
     <template #header>
       <div>
         <p class="text-xs text-muted uppercase mb-1.5">
-          Revenue
+          {{ chartTitle }}
         </p>
         <p class="text-3xl text-highlighted font-semibold">
           {{ formatNumber(total) }}
@@ -71,37 +137,55 @@ const template = (d: DataRecord) => `${formatDate(d.date)}: ${formatNumber(d.amo
       </div>
     </template>
 
-    <VisXYContainer
-      :data="data"
-      :padding="{ top: 40 }"
-      class="h-96"
-      :width="width"
-    >
-      <VisLine
-        :x="x"
-        :y="y"
-        color="var(--ui-primary)"
-      />
-      <VisArea
-        :x="x"
-        :y="y"
-        color="var(--ui-primary)"
-        :opacity="0.1"
-      />
+    <div ref="chartWrapperRef" class="w-full">
+      <VisXYContainer
+        v-if="hasData"
+        :data="data"
+        :padding="{ top: 40 }"
+        class="h-96"
+        :width="chartWidth"
+      >
+        <VisLine
+          :x="x"
+          :y="y"
+          color="var(--ui-primary)"
+        />
+        <VisArea
+          :x="x"
+          :y="y"
+          color="var(--ui-primary)"
+          :opacity="0.1"
+        />
 
-      <VisAxis
-        type="x"
-        :x="x"
-        :tick-format="xTicks"
-      />
+        <VisAxis
+          type="x"
+          :x="x"
+          :tick-format="xTicks"
+        />
 
-      <VisCrosshair
-        color="var(--ui-primary)"
-        :template="template"
-      />
+        <VisCrosshair
+          color="var(--ui-primary)"
+          :template="template"
+        />
 
-      <VisTooltip />
-    </VisXYContainer>
+        <VisTooltip />
+      </VisXYContainer>
+
+      <div
+        v-else
+        class="h-96 flex items-center justify-center px-6 text-center text-sm text-muted"
+      >
+        <div class="space-y-2">
+          <p>Нет данных за выбранный период. Попробуйте изменить диапазон дат.</p>
+          <p class="text-xs">
+            Загружено записей: {{ formatNumber(props.sourceItems.length) }}. В диапазон попало: {{ formatNumber(inRangeItemsCount) }}.
+          </p>
+          <p class="text-xs">
+            Успешно распознано дат: {{ formatNumber(parsedItemsCount) }}.
+          </p>
+        </div>
+      </div>
+    </div>
   </UCard>
 </template>
 

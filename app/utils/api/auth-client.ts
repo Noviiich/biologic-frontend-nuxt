@@ -11,6 +11,17 @@ export class AuthClient {
     })
   }
 
+  changePassword(data: {
+    current_password: string
+    new_password: string
+    confirm_password: string
+  }) {
+    return this.fetcher<{ status: number; message: string }>(`${this.resource}/change-password`, {
+      method: 'POST',
+      body: data
+    })
+  }
+
   logout() {
     return this.fetcher(`${this.resource}/logout`, {
       method: 'POST'

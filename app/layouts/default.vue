@@ -6,30 +6,125 @@ const toast = useToast()
 const { token, user } = useAuth()
 
 const open = ref(false)
+const projectTitle = 'Biologic'
+const projectSubtitle = 'Панель управления'
 const isLoginPage = computed(() => route.path === '/login')
 const canRenderLayout = computed(() => Boolean(token.value) && !isLoginPage.value)
 const isAdmin = computed(() => user.value?.role?.name === 'администратор')
+const searchGroups = computed(() => {
+  const navigationItems = [{
+    label: 'Главная',
+    description: 'Сводка по системе и графики',
+    icon: 'i-lucide-house',
+    to: '/'
+  }, {
+    label: 'Направления',
+    description: 'Журнал направлений',
+    icon: 'i-lucide-compass',
+    to: '/naprs'
+  }, {
+    label: 'Образцы',
+    description: 'Список поступивших образцов',
+    icon: 'i-lucide-box',
+    to: '/obrs'
+  }, {
+    label: 'Протоколы',
+    description: 'Просмотр и управление протоколами',
+    icon: 'i-lucide-file-text',
+    to: '/protocols'
+  }, {
+    label: 'Результаты',
+    description: 'Результаты исследований',
+    icon: 'i-lucide-activity',
+    to: '/results'
+  }, {
+    label: 'Санитарные врачи',
+    description: 'Справочник санитарных врачей',
+    icon: 'i-lucide-stethoscope',
+    to: '/sandoctors'
+  }, {
+    label: 'Подразделения',
+    description: 'Справочник подразделений',
+    icon: 'i-lucide-building',
+    to: '/podrs'
+  }, {
+    label: 'Типы образцов',
+    description: 'Настройка типов образцов',
+    icon: 'i-lucide-boxes',
+    to: '/obr-types'
+  }, {
+    label: 'Показатели',
+    description: 'Справочник показателей',
+    icon: 'i-lucide-test-tube-diagonal',
+    to: '/poks'
+  }, {
+    label: 'Цели',
+    description: 'Справочник целей',
+    icon: 'i-lucide-target',
+    to: '/targets'
+  }, {
+    label: 'Объекты',
+    description: 'Справочник объектов',
+    icon: 'i-lucide-building-2',
+    to: '/resobjects'
+  }, {
+    label: 'Типы протоколов',
+    description: 'Настройка типов протоколов',
+    icon: 'i-lucide-files',
+    to: '/protocol-types'
+  }, {
+    label: 'Заключения',
+    description: 'Шаблоны заключений',
+    icon: 'i-lucide-scroll-text',
+    to: '/zakls'
+  }]
+
+  if (isAdmin.value) {
+    navigationItems.push({
+      label: 'Пользователи',
+      description: 'Управление пользователями системы',
+      icon: 'i-lucide-users-round',
+      to: '/users'
+    })
+  }
+
+  const settingsItems = [{
+    label: 'Профиль',
+    description: 'Общая информация о пользователе',
+    icon: 'i-lucide-user',
+    to: '/settings'
+  }, {
+    label: 'Безопасность',
+    description: 'Параметры безопасности аккаунта',
+    icon: 'i-lucide-shield',
+    to: '/settings/security'
+  }]
+
+  if (isAdmin.value) {
+    settingsItems.push({
+      label: 'Журнал безопасности',
+      description: 'События входа и изменений в системе',
+      icon: 'i-lucide-clipboard-list',
+      to: '/settings/security-log'
+    })
+  }
+
+  return [{
+    id: 'navigation',
+    label: 'Навигация',
+    items: navigationItems
+  }, {
+    id: 'settings',
+    label: 'Настройки',
+    items: settingsItems
+  }]
+})
 
 const mainLinks = computed(() => {
   const items: NavigationMenuItem[] = [{
   label: 'Home',
   icon: 'i-lucide-house',
   to: '/',
-  onSelect: () => {
-    open.value = false
-  }
-}, {
-  label: 'Inbox',
-  icon: 'i-lucide-inbox',
-  to: '/inbox',
-  badge: '4',
-  onSelect: () => {
-    open.value = false
-  }
-}, {
-  label: 'Customers',
-  icon: 'i-lucide-users',
-  to: '/customers',
   onSelect: () => {
     open.value = false
   }
@@ -131,32 +226,20 @@ const mainLinks = computed(() => {
     open.value = false
   }
 }, {
-  label: 'Settings',
+  label: 'Настройки',
   to: '/settings',
   icon: 'i-lucide-settings',
   defaultOpen: true,
   type: 'trigger',
   children: [{
-    label: 'General',
+    label: 'Профиль',
     to: '/settings',
     exact: true,
     onSelect: () => {
       open.value = false
     }
   }, {
-    label: 'Members',
-    to: '/settings/members',
-    onSelect: () => {
-      open.value = false
-    }
-  }, {
-    label: 'Notifications',
-    to: '/settings/notifications',
-    onSelect: () => {
-      open.value = false
-    }
-  }, {
-    label: 'Security',
+    label: 'Безопасность',
     to: '/settings/security',
     onSelect: () => {
       open.value = false
@@ -164,15 +247,22 @@ const mainLinks = computed(() => {
   }]
 })
 
+  if (isAdmin.value) {
+    const settingsItem = items[items.length - 1]
+
+    if ('children' in settingsItem && Array.isArray(settingsItem.children)) {
+      settingsItem.children.push({
+        label: 'Журнал безопасности',
+        to: '/settings/security-log',
+        onSelect: () => {
+          open.value = false
+        }
+      })
+    }
+  }
+
   return items
 })
-
-const secondaryLinks = [[{
-  label: 'Документация',
-  icon: 'i-lucide-book',
-  to: '/docs',
-  target: '_blank'
-}]] satisfies NavigationMenuItem[][]
 
 onMounted(async () => {
   const cookie = useCookie('cookie-consent')
@@ -213,7 +303,31 @@ onMounted(async () => {
       :ui="{ footer: 'lg:border-t lg:border-default' }"
     >
       <template #header="{ collapsed }">
-        <TeamsMenu :collapsed="collapsed" />
+        <NuxtLink
+          to="/"
+          :aria-label="projectTitle"
+          class="rounded-lg hover:bg-elevated/60 transition-colors"
+          :class="collapsed
+            ? 'mx-auto flex size-10 items-center justify-center'
+            : 'flex items-center gap-3 px-2 py-2'"
+          @click="open = false"
+        >
+          <div
+            class="flex shrink-0 items-center justify-center bg-primary/10 text-primary ring ring-inset ring-primary/20 transition-all"
+            :class="collapsed ? 'size-8 rounded-lg' : 'size-10 rounded-xl'"
+          >
+            <UIcon name="i-lucide-flask-conical" class="size-5" />
+          </div>
+
+          <div v-if="!collapsed" class="min-w-0">
+            <p class="truncate text-sm font-semibold text-highlighted">
+              {{ projectTitle }}
+            </p>
+            <p class="truncate text-xs text-muted">
+              {{ projectSubtitle }}
+            </p>
+          </div>
+        </NuxtLink>
       </template>
 
       <template #default="{ collapsed }">
@@ -226,14 +340,6 @@ onMounted(async () => {
           tooltip
           popover
         />
-
-        <UNavigationMenu
-          :collapsed="collapsed"
-          :items="secondaryLinks[0]"
-          orientation="vertical"
-          tooltip
-          class="mt-auto"
-        />
       </template>
 
       <template #footer="{ collapsed }">
@@ -244,5 +350,13 @@ onMounted(async () => {
     <slot />
 
     <NotificationsSlideover />
+
+    <UDashboardSearch
+      :groups="searchGroups"
+      shortcut="meta_k"
+      placeholder="Поиск по разделам проекта..."
+      :color-mode="false"
+      close
+    />
   </UDashboardGroup>
 </template>
