@@ -116,7 +116,6 @@ const chartSourceItems = computed<(Users | Obrs)[]>(() => chartSource.value?.dat
         :mode="chartMode"
         :source-items="chartSourceItems"
       />
-      <HomeSales :period="period" :range="range" />
     </template>
   </UDashboardPanel>
 </template>

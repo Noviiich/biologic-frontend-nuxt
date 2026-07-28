@@ -26,9 +26,10 @@ type ApiFetch = ReturnType<typeof $fetch.create>
 function createApiFetch(): ApiFetch {
   const config = useRuntimeConfig()
   const token = useCookie<string | null>('token')
+  const apiBase = import.meta.server ? config.apiBase : config.public.apiBase
 
   return $fetch.create({
-    baseURL: config.public.apiBase,
+    baseURL: apiBase,
 
     onRequest({ options }) {
       if (!token.value) {

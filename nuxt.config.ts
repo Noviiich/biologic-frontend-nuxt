@@ -1,9 +1,10 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   runtimeConfig: {
+    apiBase: process.env.NUXT_API_BASE || 'http://localhost:8080/api',
     // Keys within public, will be also exposed to the client-side
     public: {
-      apiBase: 'http://localhost:8080/api',
+      apiBase: process.env.NUXT_PUBLIC_API_BASE || 'http://localhost:8080/api',
     },
   },
   ui: {

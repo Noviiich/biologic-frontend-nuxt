@@ -65,12 +65,13 @@ type AuthUser = {
 const loading = ref(false)
 const errorMessage = ref('')
 const toast = useToast()
+const config = useRuntimeConfig()
 const onSubmit = async (event: FormSubmitEvent<LoginForm>) => {
   loading.value = true
   errorMessage.value = ''
 
   try {
-    const response = await $fetch<LoginResponse>('http://localhost:8080/api/auth/login', {
+    const response = await $fetch<LoginResponse>(`${config.public.apiBase}/auth/login`, {
       method: 'POST',
       body: {
         username: event.data.username,
@@ -121,9 +122,6 @@ const onSubmit = async (event: FormSubmitEvent<LoginForm>) => {
         </div>
 
         <div>
-          <p class="text-sm font-medium uppercase tracking-[0.24em] text-slate-500">
-            Dashboard Access
-          </p>
           <h1 class="text-2xl font-semibold text-slate-900">
             Вход в систему
           </h1>
@@ -132,7 +130,7 @@ const onSubmit = async (event: FormSubmitEvent<LoginForm>) => {
 
       <UAuthForm
         title="Login"
-        description="Enter your credentials to access your account."
+        description="Введите свои учетные данные, чтобы получить доступ к своей учетной записи"
         icon="i-lucide-user"
         :fields="fields"
         :loading="loading"

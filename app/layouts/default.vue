@@ -271,18 +271,18 @@ onMounted(async () => {
   }
 
   toast.add({
-    title: 'We use first-party cookies to enhance your experience on our website.',
+    title: 'Хотите ли вы принять файлы cookie?',
     duration: 0,
     close: false,
     actions: [{
-      label: 'Accept',
+      label: 'Принять',
       color: 'neutral',
       variant: 'outline',
       onClick: () => {
         cookie.value = 'accepted'
       }
     }, {
-      label: 'Opt out',
+      label: 'Отказаться',
       color: 'neutral',
       variant: 'ghost'
     }]
